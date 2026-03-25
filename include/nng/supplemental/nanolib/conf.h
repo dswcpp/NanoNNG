@@ -47,6 +47,7 @@
 #define RULE_ENG_RPB (1 << 3)
 #define RULE_ENG_PDB (1 << 4)
 #define RULE_ENG_TDB (1 << 5)
+#define RULE_ENG_TAOS (1 << 6)
 
 
 #define FREE_NONULL(p)    \

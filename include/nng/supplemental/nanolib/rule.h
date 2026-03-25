@@ -33,6 +33,7 @@ typedef enum {
 	RULE_FORWORD_REPUB,
 	RULE_FORWORD_POSTGRESQL,
 	RULE_FORWORD_TIMESCALEDB,
+	RULE_FORWORD_TAOS,
 } rule_forword_type;
 
 typedef struct {
@@ -90,6 +91,15 @@ typedef struct {
 } rule_timescaledb;
 
 typedef struct {
+	char *table;
+	char *host;
+	int   port;
+	char *username;
+	char *password;
+	char *db;
+} rule_taos;
+
+typedef struct {
 	/*
 	** flag[0] == RULE_QOS,
 	** flag[1] == RULE_ID,
@@ -117,6 +127,7 @@ typedef struct {
 	rule_mysql       *mysql;
 	rule_postgresql  *postgresql;
 	rule_timescaledb  *timescaledb;
+	rule_taos        *taos;
 } rule;
 
 typedef struct {
@@ -128,7 +139,7 @@ typedef struct {
 	** 00001000 == Repub ON
 	** 00010000
 	** 00100000
-	** 01000000
+	** 01000000 == TAOS
 	*/
 	uint8_t option;
 	/*
@@ -138,8 +149,9 @@ typedef struct {
 	** rdb[3] == RePub
 	** rdb[4] == PostgreSQL
 	** rdb[5] == timescaledb
+	** rdb[6] == taos
 	*/
-	void *rdb[5];
+	void *rdb[6];
 	rule *rules;
 	char *sqlite_db;
 	char *mysql_db;
@@ -164,5 +176,8 @@ rule_postgresql *rule_postgresql_init(void);
 bool        rule_timescaledb_check(rule_timescaledb *timescaledb);
 void        rule_timescaledb_free(rule_timescaledb *timescaledb);
 rule_timescaledb *rule_timescaledb_init(void);
+bool        rule_taos_check(rule_taos *taos);
+void        rule_taos_free(rule_taos *taos);
+rule_taos  *rule_taos_init(void);
 
 #endif

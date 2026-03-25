@@ -1,6 +1,8 @@
 #include "nng/supplemental/nanolib/conf.h"
-
+#include "nng/supplemental/nanolib/cvector.h"
 #include "nuts.h"
+
+#include <unistd.h>
 
 #if defined(ENABLE_NANOMQ_TESTS)
 #define OLD_CONF_PATH                                            \
@@ -77,28 +79,75 @@ void
 test_conf_parse(void)
 {
 #ifndef NNG_PLATFORM_WINDOWS
-	conf *conf = get_test_conf(OLD_CONF_PATH);
-	NUTS_TRUE(conf != NULL);
-	conf_parse(conf);
-	NUTS_TRUE(strncmp(conf->url, "nmq-tcp://0.0.0.0:1883", 22) == 0);
+	conf *nmq_conf = get_test_conf(OLD_CONF_PATH);
+	NUTS_TRUE(nmq_conf != NULL);
+	conf_parse(nmq_conf);
+	NUTS_TRUE(strncmp(nmq_conf->url, "nmq-tcp://0.0.0.0:1883", 22) == 0);
 
-	print_conf(conf);
+	print_conf(nmq_conf);
 
-	conf_fini(conf);
+	conf_fini(nmq_conf);
 #endif
 }
 
 void
 test_conf_parse_ver2(void)
 {
-	conf *conf = get_test_conf(CONF_PATH);
-	NUTS_TRUE(conf != NULL);
-	conf_parse_ver2(conf);
-	NUTS_TRUE(strncmp(conf->url, "nmq-tcp://0.0.0.0:1883", 22) == 0);
+	conf *nmq_conf = get_test_conf(CONF_PATH);
+	NUTS_TRUE(nmq_conf != NULL);
+	conf_parse_ver2(nmq_conf);
+	NUTS_TRUE(strncmp(nmq_conf->url, "nmq-tcp://0.0.0.0:1883", 22) == 0);
 
-	print_conf(conf);
+	print_conf(nmq_conf);
 
-	conf_fini(conf);
+	conf_fini(nmq_conf);
+}
+
+void
+test_conf_parse_taos_multi_target_conflict(void)
+{
+#ifndef NNG_PLATFORM_WINDOWS
+	char template[] = "/tmp/nanomq_taos_conf_XXXXXX";
+	int fd = mkstemp(template);
+	NUTS_TRUE(fd >= 0);
+
+	FILE *fp = fdopen(fd, "w");
+	NUTS_TRUE(fp != NULL);
+	fprintf(fp,
+	    "url=nmq-tcp://0.0.0.0:1883\n"
+	    "rule_option=ON\n"
+	    "rule_option.taos=enable\n"
+	    "rule.taos.1.host=127.0.0.1\n"
+	    "rule.taos.1.port=6041\n"
+	    "rule.taos.1.username=root\n"
+	    "rule.taos.1.password=taosdata\n"
+	    "rule.taos.1.db=mqtt_rule\n"
+	    "rule.taos.1.table=mqtt_data\n"
+	    "rule.taos.event.publish.1.sql=\"SELECT * FROM \\\"sensor/1\\\"\"\n"
+	    "rule.taos.2.host=127.0.0.1\n"
+	    "rule.taos.2.port=6041\n"
+	    "rule.taos.2.username=root\n"
+	    "rule.taos.2.password=taosdata\n"
+	    "rule.taos.2.db=another_db\n"
+	    "rule.taos.2.table=other_table\n"
+	    "rule.taos.event.publish.2.sql=\"SELECT * FROM \\\"sensor/2\\\"\"\n");
+	fclose(fp);
+
+	conf *nmq_conf = get_test_conf(template);
+	NUTS_TRUE(nmq_conf != NULL);
+	conf_parse(nmq_conf);
+	NUTS_TRUE((nmq_conf->rule_eng.option & RULE_ENG_TAOS) == 0);
+	if (nmq_conf->rule_eng.rules != NULL) {
+		for (size_t i = 0; i < cvector_size(nmq_conf->rule_eng.rules); i++) {
+			if (nmq_conf->rule_eng.rules[i].forword_type == RULE_FORWORD_TAOS) {
+				NUTS_TRUE(nmq_conf->rule_eng.rules[i].enabled == false);
+			}
+		}
+	}
+
+	conf_fini(nmq_conf);
+	unlink(template);
+#endif
 }
 
 NUTS_TESTS = {
@@ -106,5 +155,6 @@ NUTS_TESTS = {
    {"get time", test_get_time},
    {"conf parse v2", test_conf_parse_ver2},
    {"conf parse", test_conf_parse},
-   {NULL, NULL} 
+   {"conf parse taos multi target conflict", test_conf_parse_taos_multi_target_conflict},
+   {NULL, NULL}
 };

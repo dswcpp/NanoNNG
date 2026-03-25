@@ -730,6 +730,18 @@ bool rule_timescaledb_check(rule_timescaledb *timescaledb)
 	return false;
 }
 
+bool rule_taos_check(rule_taos *taos)
+{
+	if (taos) {
+		if (taos->host && taos->username && taos->password &&
+		    taos->table && taos->db) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 rule_timescaledb *rule_timescaledb_init(void)
 {
 	rule_timescaledb *timescaledb = NNI_ALLOC_STRUCT(timescaledb);
@@ -739,6 +751,18 @@ rule_timescaledb *rule_timescaledb_init(void)
 	timescaledb->table = NULL;
 	timescaledb->conn = NULL;
 	return timescaledb;
+}
+
+rule_taos *rule_taos_init(void)
+{
+	rule_taos *taos = NNI_ALLOC_STRUCT(taos);
+	taos->host = NULL;
+	taos->port = 0;
+	taos->username = NULL;
+	taos->password = NULL;
+	taos->table = NULL;
+	taos->db = NULL;
+	return taos;
 }
 
 void rule_timescaledb_free(rule_timescaledb *timescaledb)
@@ -757,5 +781,27 @@ void rule_timescaledb_free(rule_timescaledb *timescaledb)
 			nng_strfree(timescaledb->table);
 		}
 		NNI_FREE_STRUCT(timescaledb);
+	}
+}
+
+void rule_taos_free(rule_taos *taos)
+{
+	if (taos) {
+		if (taos->host) {
+			nng_strfree(taos->host);
+		}
+		if (taos->username) {
+			nng_strfree(taos->username);
+		}
+		if (taos->password) {
+			nng_strfree(taos->password);
+		}
+		if (taos->table) {
+			nng_strfree(taos->table);
+		}
+		if (taos->db) {
+			nng_strfree(taos->db);
+		}
+		NNI_FREE_STRUCT(taos);
 	}
 }
