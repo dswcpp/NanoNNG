@@ -151,7 +151,7 @@ typedef struct {
 	** rdb[5] == timescaledb
 	** rdb[6] == taos
 	*/
-	void *rdb[6];
+	void *rdb[7];
 	rule *rules;
 	char *sqlite_db;
 	char *mysql_db;

@@ -150,11 +150,175 @@ test_conf_parse_taos_multi_target_conflict(void)
 #endif
 }
 
+void
+test_conf_parse_taos_same_db_different_table_allowed(void)
+{
+#ifndef NNG_PLATFORM_WINDOWS
+	char template[] = "/tmp/nanomq_taos_conf_XXXXXX";
+	int fd = mkstemp(template);
+	NUTS_TRUE(fd >= 0);
+
+	FILE *fp = fdopen(fd, "w");
+	NUTS_TRUE(fp != NULL);
+	fprintf(fp,
+	    "url=nmq-tcp://0.0.0.0:1883\n"
+	    "rule_option=ON\n"
+	    "rule_option.taos=enable\n"
+	    "rule.taos.1.host=127.0.0.1\n"
+	    "rule.taos.1.port=6041\n"
+	    "rule.taos.1.username=root\n"
+	    "rule.taos.1.password=taosdata\n"
+	    "rule.taos.1.db=mqtt_rule\n"
+	    "rule.taos.1.table=mqtt_data\n"
+	    "rule.taos.2.host=127.0.0.1\n"
+	    "rule.taos.2.port=6041\n"
+	    "rule.taos.2.username=root\n"
+	    "rule.taos.2.password=taosdata\n"
+	    "rule.taos.2.db=mqtt_rule\n"
+	    "rule.taos.2.table=mqtt_status\n"
+	    "rule.taos.event.publish.1.sql=\"SELECT * FROM \\\"sensor/1\\\"\"\n"
+	    "rule.taos.event.publish.2.sql=\"SELECT * FROM \\\"sensor/2\\\"\"\n");
+	fclose(fp);
+
+	conf *nmq_conf = get_test_conf(template);
+	NUTS_TRUE(nmq_conf != NULL);
+	conf_parse(nmq_conf);
+	NUTS_TRUE((nmq_conf->rule_eng.option & RULE_ENG_TAOS) != 0);
+	NUTS_TRUE(nmq_conf->rule_eng.rules != NULL);
+
+	size_t enabled_taos_rules = 0;
+	for (size_t i = 0; i < cvector_size(nmq_conf->rule_eng.rules); i++) {
+		if (nmq_conf->rule_eng.rules[i].forword_type == RULE_FORWORD_TAOS) {
+			NUTS_TRUE(nmq_conf->rule_eng.rules[i].enabled == true);
+			enabled_taos_rules++;
+		}
+	}
+	NUTS_TRUE(enabled_taos_rules == 2);
+
+	conf_fini(nmq_conf);
+	unlink(template);
+#endif
+}
+
+void
+test_conf_parse_taos_four_topics_same_db_allowed(void)
+{
+#ifndef NNG_PLATFORM_WINDOWS
+	char template[] = "/tmp/nanomq_taos_conf_XXXXXX";
+	int fd = mkstemp(template);
+	NUTS_TRUE(fd >= 0);
+
+	FILE *fp = fdopen(fd, "w");
+	NUTS_TRUE(fp != NULL);
+	fprintf(fp,
+	    "url=nmq-tcp://0.0.0.0:1883\n"
+	    "rule_option=ON\n"
+	    "rule_option.taos=enable\n"
+	    "rule.taos.1.host=127.0.0.1\n"
+	    "rule.taos.1.port=6041\n"
+	    "rule.taos.1.username=root\n"
+	    "rule.taos.1.password=taosdata\n"
+	    "rule.taos.1.db=mqtt_rule\n"
+	    "rule.taos.1.table=mqtt_data_1\n"
+	    "rule.taos.2.host=127.0.0.1\n"
+	    "rule.taos.2.port=6041\n"
+	    "rule.taos.2.username=root\n"
+	    "rule.taos.2.password=taosdata\n"
+	    "rule.taos.2.db=mqtt_rule\n"
+	    "rule.taos.2.table=mqtt_data_2\n"
+	    "rule.taos.3.host=127.0.0.1\n"
+	    "rule.taos.3.port=6041\n"
+	    "rule.taos.3.username=root\n"
+	    "rule.taos.3.password=taosdata\n"
+	    "rule.taos.3.db=mqtt_rule\n"
+	    "rule.taos.3.table=mqtt_data_3\n"
+	    "rule.taos.4.host=127.0.0.1\n"
+	    "rule.taos.4.port=6041\n"
+	    "rule.taos.4.username=root\n"
+	    "rule.taos.4.password=taosdata\n"
+	    "rule.taos.4.db=mqtt_rule\n"
+	    "rule.taos.4.table=mqtt_data_4\n"
+	    "rule.taos.event.publish.1.sql=\"SELECT * FROM \\\"sensor/1\\\"\"\n"
+	    "rule.taos.event.publish.2.sql=\"SELECT * FROM \\\"sensor/2\\\"\"\n"
+	    "rule.taos.event.publish.3.sql=\"SELECT * FROM \\\"sensor/3\\\"\"\n"
+	    "rule.taos.event.publish.4.sql=\"SELECT * FROM \\\"sensor/4\\\"\"\n");
+	fclose(fp);
+
+	conf *nmq_conf = get_test_conf(template);
+	NUTS_TRUE(nmq_conf != NULL);
+	conf_parse(nmq_conf);
+	NUTS_TRUE((nmq_conf->rule_eng.option & RULE_ENG_TAOS) != 0);
+	NUTS_TRUE(nmq_conf->rule_eng.rules != NULL);
+
+	size_t enabled_taos_rules = 0;
+	for (size_t i = 0; i < cvector_size(nmq_conf->rule_eng.rules); i++) {
+		if (nmq_conf->rule_eng.rules[i].forword_type == RULE_FORWORD_TAOS) {
+			NUTS_TRUE(nmq_conf->rule_eng.rules[i].enabled == true);
+			enabled_taos_rules++;
+		}
+	}
+	NUTS_TRUE(enabled_taos_rules == 4);
+
+	conf_fini(nmq_conf);
+	unlink(template);
+#endif
+}
+
+void
+test_conf_parse_taos_credential_conflict_out_of_order(void)
+{
+#ifndef NNG_PLATFORM_WINDOWS
+	char template[] = "/tmp/nanomq_taos_conf_XXXXXX";
+	int fd = mkstemp(template);
+	NUTS_TRUE(fd >= 0);
+
+	FILE *fp = fdopen(fd, "w");
+	NUTS_TRUE(fp != NULL);
+	fprintf(fp,
+	    "url=nmq-tcp://0.0.0.0:1883\n"
+	    "rule_option=ON\n"
+	    "rule_option.taos=enable\n"
+	    "rule.taos.1.host=127.0.0.1\n"
+	    "rule.taos.1.port=6041\n"
+	    "rule.taos.1.username=root\n"
+	    "rule.taos.1.password=taosdata\n"
+	    "rule.taos.1.db=mqtt_rule\n"
+	    "rule.taos.1.table=mqtt_data\n"
+	    "rule.taos.2.host=127.0.0.1\n"
+	    "rule.taos.2.port=6041\n"
+	    "rule.taos.2.username=other\n"
+	    "rule.taos.2.password=secret\n"
+	    "rule.taos.2.db=mqtt_rule\n"
+	    "rule.taos.2.table=mqtt_data\n"
+	    "rule.taos.event.publish.1.sql=\"SELECT * FROM \\\"sensor/1\\\"\"\n"
+	    "rule.taos.event.publish.2.sql=\"SELECT * FROM \\\"sensor/2\\\"\"\n");
+	fclose(fp);
+
+	conf *nmq_conf = get_test_conf(template);
+	NUTS_TRUE(nmq_conf != NULL);
+	conf_parse(nmq_conf);
+	NUTS_TRUE((nmq_conf->rule_eng.option & RULE_ENG_TAOS) == 0);
+	if (nmq_conf->rule_eng.rules != NULL) {
+		for (size_t i = 0; i < cvector_size(nmq_conf->rule_eng.rules); i++) {
+			if (nmq_conf->rule_eng.rules[i].forword_type == RULE_FORWORD_TAOS) {
+				NUTS_TRUE(nmq_conf->rule_eng.rules[i].enabled == false);
+			}
+		}
+	}
+
+	conf_fini(nmq_conf);
+	unlink(template);
+#endif
+}
+
 NUTS_TESTS = {
    {"get size", test_get_size},
    {"get time", test_get_time},
    {"conf parse v2", test_conf_parse_ver2},
    {"conf parse", test_conf_parse},
    {"conf parse taos multi target conflict", test_conf_parse_taos_multi_target_conflict},
+   {"conf parse taos same db different table allowed", test_conf_parse_taos_same_db_different_table_allowed},
+   {"conf parse taos four topics same db allowed", test_conf_parse_taos_four_topics_same_db_allowed},
+   {"conf parse taos credential conflict out of order", test_conf_parse_taos_credential_conflict_out_of_order},
    {NULL, NULL}
 };

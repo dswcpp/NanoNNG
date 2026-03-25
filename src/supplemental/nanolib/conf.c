@@ -1246,7 +1246,133 @@ print_parquet_conf(conf_parquet *parquet)
 	log_info("parquet limit_frequency:  %d", parquet->limit_frequency);
 }
 
-#if defined(SUPP_RULE_ENGINE)
+#if defined(SUPP_RULE_ENGINE) && defined(SUPP_TAOS)
+static int
+conf_rule_taos_effective_port(const rule_taos *taos)
+{
+	return (taos != NULL && taos->port > 0) ? taos->port : 6041;
+}
+
+static const char *
+conf_rule_taos_effective_username(const rule_taos *taos)
+{
+	return (taos != NULL && taos->username != NULL) ? taos->username :
+	                                                  "root";
+}
+
+static const char *
+conf_rule_taos_effective_password(const rule_taos *taos)
+{
+	return (taos != NULL && taos->password != NULL) ? taos->password :
+	                                                  "taosdata";
+}
+
+static void
+conf_rule_taos_update_value(char **dst, char *value)
+{
+	char *copy = NULL;
+
+	if (value != NULL) {
+		copy = nng_strdup(value);
+		free(value);
+		if (copy == NULL) {
+			return;
+		}
+	}
+
+	if (*dst != NULL) {
+		nng_strfree(*dst);
+	}
+	*dst = copy;
+}
+
+static void
+conf_rule_taos_parse_line(rule_taos *taos, int num, char *line, size_t sz)
+{
+	char *value  = NULL;
+	char  key[32] = { 0 };
+
+	if (taos == NULL) {
+		return;
+	}
+
+	if (strstr(line, "table")) {
+		snprintf(key, sizeof(key), "rule.taos.%d.table", num);
+		if ((value = get_conf_value(line, sz, key)) != NULL) {
+			conf_rule_taos_update_value(&taos->table, value);
+		}
+	} else if (strstr(line, "host")) {
+		snprintf(key, sizeof(key), "rule.taos.%d.host", num);
+		if ((value = get_conf_value(line, sz, key)) != NULL) {
+			conf_rule_taos_update_value(&taos->host, value);
+		}
+	} else if (strstr(line, "port")) {
+		snprintf(key, sizeof(key), "rule.taos.%d.port", num);
+		if ((value = get_conf_value(line, sz, key)) != NULL) {
+			taos->port = atoi(value);
+			free(value);
+		}
+	} else if (strstr(line, "username")) {
+		snprintf(key, sizeof(key), "rule.taos.%d.username", num);
+		if ((value = get_conf_value(line, sz, key)) != NULL) {
+			conf_rule_taos_update_value(&taos->username, value);
+		}
+	} else if (strstr(line, "password")) {
+		snprintf(key, sizeof(key), "rule.taos.%d.password", num);
+		if ((value = get_conf_value(line, sz, key)) != NULL) {
+			conf_rule_taos_update_value(&taos->password, value);
+		}
+	} else if (strstr(line, "db")) {
+		snprintf(key, sizeof(key), "rule.taos.%d.db", num);
+		if ((value = get_conf_value(line, sz, key)) != NULL) {
+			conf_rule_taos_update_value(&taos->db, value);
+		}
+	}
+}
+
+static rule_taos *
+conf_rule_taos_load_config(const char *path, int target_num)
+{
+	char *     line = NULL;
+	size_t     sz   = 0;
+	FILE *     fp   = NULL;
+	rule_taos *taos = rule_taos_init();
+
+	if (taos == NULL) {
+		return NULL;
+	}
+
+	if (NULL == (fp = fopen(path, "r"))) {
+		log_debug("File %s open failed\n", path);
+		rule_taos_free(taos);
+		return NULL;
+	}
+
+	while (nano_getline(&line, &sz, fp) != -1) {
+		int num = 0;
+		if (0 != strncmp(line, "rule.taos.", strlen("rule.taos.")) ||
+		    0 == strncmp(line, "rule.taos.event.publish",
+		        strlen("rule.taos.event.publish")) ||
+		    1 != sscanf(line, "rule.taos.%d", &num) || num != target_num) {
+			free(line);
+			line = NULL;
+			continue;
+		}
+
+		conf_rule_taos_parse_line(taos, target_num, line, sz);
+		free(line);
+		line = NULL;
+	}
+
+	if (line != NULL) {
+		free(line);
+	}
+	fclose(fp);
+	return taos;
+}
+#endif
+
+#if defined(SUPP_RULE_ENGINE) && defined(SUPP_TAOS)
 static bool
 conf_rule_taos_has_multi_target(conf_rule *rule_conf)
 {
@@ -1256,7 +1382,8 @@ conf_rule_taos_has_multi_target(conf_rule *rule_conf)
 
 	const char *host = NULL;
 	const char *db = NULL;
-	const char *table = NULL;
+	const char *username = NULL;
+	const char *password = NULL;
 	int         port = 0;
 	bool        found = false;
 
@@ -1271,19 +1398,20 @@ conf_rule_taos_has_multi_target(conf_rule *rule_conf)
 		if (!found) {
 			host = taos->host;
 			db = taos->db;
-			table = taos->table;
-			port = taos->port;
+			username = conf_rule_taos_effective_username(taos);
+			password = conf_rule_taos_effective_password(taos);
+			port = conf_rule_taos_effective_port(taos);
 			found = true;
 			continue;
 		}
 
 		if (((host == NULL) != (taos->host == NULL)) ||
 		    ((db == NULL) != (taos->db == NULL)) ||
-		    ((table == NULL) != (taos->table == NULL)) ||
-		    port != taos->port ||
+		    port != conf_rule_taos_effective_port(taos) ||
 		    (host != NULL && strcmp(host, taos->host) != 0) ||
 		    (db != NULL && strcmp(db, taos->db) != 0) ||
-		    (table != NULL && strcmp(table, taos->table) != 0)) {
+		    strcmp(username, conf_rule_taos_effective_username(taos)) != 0 ||
+		    strcmp(password, conf_rule_taos_effective_password(taos)) != 0) {
 			return true;
 		}
 	}
@@ -1968,11 +2096,9 @@ conf_rule_taos_parse(conf_rule *cr, char *path)
 	char *     line = NULL;
 	size_t     sz   = 0;
 	FILE *     fp;
-	rule_taos *taos = rule_taos_init();
 
 	if (NULL == (fp = fopen(path, "r"))) {
 		log_debug("File %s open failed\n", path);
-		rule_taos_free(taos);
 		return;
 	}
 
@@ -1996,86 +2122,25 @@ conf_rule_taos_parse(conf_rule *cr, char *path)
 					*p = '\0';
 				}
 
-				cr->rules[cvector_size(cr->rules) - 1].taos =
-				    rule_taos_init();
-				rule_taos *dst =
-				    cr->rules[cvector_size(cr->rules) - 1].taos;
-				dst->host = taos->host ? nng_strdup(taos->host) : NULL;
-				dst->port = taos->port;
-				dst->username =
-				    taos->username ? nng_strdup(taos->username) : NULL;
-				dst->password =
-				    taos->password ? nng_strdup(taos->password) : NULL;
-				dst->db = taos->db ? nng_strdup(taos->db) : NULL;
-				dst->table = taos->table ? nng_strdup(taos->table) : NULL;
-				cr->rules[cvector_size(cr->rules) - 1].forword_type =
-				    RULE_FORWORD_TAOS;
-				cr->rules[cvector_size(cr->rules) - 1].raw_sql =
-				    nng_strdup(++value);
-				cr->rules[cvector_size(cr->rules) - 1].enabled = true;
-				cr->rules[cvector_size(cr->rules) - 1].rule_id =
-				    rule_generate_rule_id();
-			}
-		} else if (0 == strncmp(line, "rule.taos", strlen("rule.taos"))) {
-			int num = 0;
+				rule *taos_rule = &cr->rules[cvector_size(cr->rules) - 1];
+				taos_rule->taos = conf_rule_taos_load_config(path, num);
+				if (taos_rule->taos == NULL) {
+					log_error("failed to allocate taos rule config");
+					continue;
+				}
 
-			if (strstr(line, "table")) {
-				if (0 != sscanf(line, "rule.taos.%d", &num)) {
-					char key[32] = { 0 };
-					snprintf(key, 32, "rule.taos.%d.table", num);
-					if (NULL != (value = get_conf_value(line, sz, key))) {
-						taos->table = value;
-					}
-				}
-			} else if (strstr(line, "host")) {
-				if (0 != sscanf(line, "rule.taos.%d", &num)) {
-					char key[32] = { 0 };
-					snprintf(key, 32, "rule.taos.%d.host", num);
-					if (NULL != (value = get_conf_value(line, sz, key))) {
-						taos->host = value;
-					}
-				}
-			} else if (strstr(line, "port")) {
-				if (0 != sscanf(line, "rule.taos.%d", &num)) {
-					char key[32] = { 0 };
-					snprintf(key, 32, "rule.taos.%d.port", num);
-					if (NULL != (value = get_conf_value(line, sz, key))) {
-						taos->port = atoi(value);
-						free(value);
-					}
-				}
-			} else if (strstr(line, "username")) {
-				if (0 != sscanf(line, "rule.taos.%d", &num)) {
-					char key[32] = { 0 };
-					snprintf(key, 32, "rule.taos.%d.username", num);
-					if (NULL != (value = get_conf_value(line, sz, key))) {
-						taos->username = value;
-					}
-				}
-			} else if (strstr(line, "password")) {
-				if (0 != sscanf(line, "rule.taos.%d", &num)) {
-					char key[32] = { 0 };
-					snprintf(key, 32, "rule.taos.%d.password", num);
-					if (NULL != (value = get_conf_value(line, sz, key))) {
-						taos->password = value;
-					}
-				}
-			} else if (strstr(line, "db")) {
-				if (0 != sscanf(line, "rule.taos.%d", &num)) {
-					char key[32] = { 0 };
-					snprintf(key, 32, "rule.taos.%d.db", num);
-					if (NULL != (value = get_conf_value(line, sz, key))) {
-						taos->db = value;
-					}
-				}
+				taos_rule->forword_type =
+				    RULE_FORWORD_TAOS;
+				taos_rule->raw_sql = nng_strdup(++value);
+				taos_rule->enabled = true;
+				taos_rule->rule_id =
+				    rule_generate_rule_id();
 			}
 		}
 
 		free(line);
 		line = NULL;
 	}
-
-	rule_taos_free(taos);
 
 	if (line) {
 		free(line);
@@ -2673,7 +2738,7 @@ conf_rule_parse(conf_rule *rule, const char *path)
 #if defined(SUPP_TAOS)
 	if (rule->option & RULE_ENG_TAOS &&
 	    conf_rule_taos_has_multi_target(rule)) {
-		log_error("taos rule engine only supports a single target host/port/db/table");
+		log_error("taos rule engine only supports a single target host/port/db/credentials; different tables in the same database are allowed");
 		conf_rule_taos_disable_all(rule);
 		rule->option &= ~RULE_ENG_TAOS;
 	}
