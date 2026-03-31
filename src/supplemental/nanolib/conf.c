@@ -1330,6 +1330,26 @@ conf_rule_taos_parse_line(rule_taos *taos, int num, char *line, size_t sz)
 	}
 }
 
+static void
+conf_rule_taos_parse_event_line(rule_taos *taos, int num, char *line, size_t sz)
+{
+	char *value = NULL;
+	char  key[48] = { 0 };
+
+	if (taos == NULL) {
+		return;
+	}
+
+	snprintf(key, sizeof(key), "rule.taos.event.publish.%d.parser", num);
+	if ((value = get_conf_value(line, sz, key)) != NULL) {
+		taos->parser = rule_taos_parser_from_string(value);
+		if (taos->parser == RULE_TAOS_PARSER_INVALID) {
+			log_error("unsupported taos parser: %s", value);
+		}
+		free(value);
+	}
+}
+
 static rule_taos *
 conf_rule_taos_load_config(const char *path, int target_num)
 {
@@ -1354,6 +1374,11 @@ conf_rule_taos_load_config(const char *path, int target_num)
 		    0 == strncmp(line, "rule.taos.event.publish",
 		        strlen("rule.taos.event.publish")) ||
 		    1 != sscanf(line, "rule.taos.%d", &num) || num != target_num) {
+			if (0 == strncmp(line, "rule.taos.event.publish",
+			        strlen("rule.taos.event.publish"))) {
+				conf_rule_taos_parse_event_line(
+				    taos, target_num, line, sz);
+			}
 			free(line);
 			line = NULL;
 			continue;
@@ -1540,6 +1565,8 @@ print_rule_engine_conf(conf_rule *rule_eng)
 				log_info("[%d] sql:      %s", i, r[i].raw_sql);
 				log_info("[%d] db:       %s", i, taos->db);
 				log_info("[%d] table:    %s", i, taos->table);
+				log_info("[%d] parser:   %s", i,
+				    rule_taos_parser_to_string(taos->parser));
 				log_info("[%d] host:     %s", i, taos->host);
 				log_info("[%d] port:     %d", i, taos->port);
 				log_info("[%d] username: %s", i, taos->username);
@@ -2104,14 +2131,22 @@ conf_rule_taos_parse(conf_rule *cr, char *path)
 
 	char *value;
 	while (nano_getline(&line, &sz, fp) != -1) {
-		if (0 ==
-		    strncmp(line, "rule.taos.event.publish",
+		if (0 == strncmp(
+		        line, "rule.taos.event.publish",
 		        strlen("rule.taos.event.publish"))) {
-			int num = 0;
-			int res = sscanf(line, "rule.taos.event.publish.%d.sql", &num);
-			if (0 == res) {
-				log_error("Do not find taos client");
-				exit(EXIT_FAILURE);
+			int  num = 0;
+			char field[16] = { 0 };
+			int  res = sscanf(
+			    line, "rule.taos.event.publish.%d.%15[^=]", &num, field);
+			if (res != 2) {
+				free(line);
+				line = NULL;
+				continue;
+			}
+			if (strcmp(field, "sql") != 0) {
+				free(line);
+				line = NULL;
+				continue;
 			}
 
 			if (NULL != (value = strchr(line, '='))) {
@@ -2126,6 +2161,16 @@ conf_rule_taos_parse(conf_rule *cr, char *path)
 				taos_rule->taos = conf_rule_taos_load_config(path, num);
 				if (taos_rule->taos == NULL) {
 					log_error("failed to allocate taos rule config");
+					continue;
+				}
+				if (!rule_taos_check(taos_rule->taos)) {
+					log_error("invalid taos rule config for target %d", num);
+					rule_taos_free(taos_rule->taos);
+					taos_rule->taos = NULL;
+					rule_free(taos_rule);
+					cvector_pop_back(cr->rules);
+					free(line);
+					line = NULL;
 					continue;
 				}
 

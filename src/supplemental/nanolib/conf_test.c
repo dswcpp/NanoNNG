@@ -265,6 +265,96 @@ test_conf_parse_taos_four_topics_same_db_allowed(void)
 }
 
 void
+test_conf_parse_taos_parser_field(void)
+{
+#ifndef NNG_PLATFORM_WINDOWS
+	char template[] = "/tmp/nanomq_taos_conf_XXXXXX";
+	int fd = mkstemp(template);
+	NUTS_TRUE(fd >= 0);
+
+	FILE *fp = fdopen(fd, "w");
+	NUTS_TRUE(fp != NULL);
+	fprintf(fp,
+	    "url=nmq-tcp://0.0.0.0:1883\n"
+	    "rule_option=ON\n"
+	    "rule_option.taos=enable\n"
+	    "rule.taos.1.host=127.0.0.1\n"
+	    "rule.taos.1.port=6041\n"
+	    "rule.taos.1.username=root\n"
+	    "rule.taos.1.password=taosdata\n"
+	    "rule.taos.1.db=mqtt_rule\n"
+	    "rule.taos.1.table=weld_current_point\n"
+	    "rule.taos.event.publish.1.sql=\"SELECT * FROM \\\"weld/+/+/+/+/+/telemetry/power/#\\\" WHERE payload.signal_type = 'current'\"\n"
+	    "rule.taos.event.publish.1.parser=weld_telemetry\n");
+	fclose(fp);
+
+	conf *nmq_conf = get_test_conf(template);
+	NUTS_TRUE(nmq_conf != NULL);
+	conf_parse(nmq_conf);
+	NUTS_TRUE((nmq_conf->rule_eng.option & RULE_ENG_TAOS) != 0);
+	NUTS_TRUE(nmq_conf->rule_eng.rules != NULL);
+	NUTS_TRUE(cvector_size(nmq_conf->rule_eng.rules) == 1);
+	NUTS_TRUE(nmq_conf->rule_eng.rules[0].forword_type == RULE_FORWORD_TAOS);
+	NUTS_TRUE(
+	    nmq_conf->rule_eng.rules[0].taos->parser ==
+	    RULE_TAOS_PARSER_WELD_TELEMETRY);
+
+	conf_fini(nmq_conf);
+	unlink(template);
+#endif
+}
+
+void
+test_conf_parse_ver2_taos_parser_field(void)
+{
+#ifndef NNG_PLATFORM_WINDOWS
+	char template[] = "/tmp/nanomq_taos_hocon_conf_XXXXXX";
+	int fd = mkstemp(template);
+	NUTS_TRUE(fd >= 0);
+
+	FILE *fp = fdopen(fd, "w");
+	NUTS_TRUE(fp != NULL);
+	fprintf(fp,
+	    "listeners.tcp {\n"
+	    "  bind = \"0.0.0.0:1883\"\n"
+	    "}\n"
+	    "rules.taos = [\n"
+	    "  {\n"
+	    "    conn = {\n"
+	    "      host = \"127.0.0.1\"\n"
+	    "      port = 6041\n"
+	    "      username = \"root\"\n"
+	    "      password = \"taosdata\"\n"
+	    "      database = \"mqtt_rule\"\n"
+	    "    }\n"
+	    "    rules = [\n"
+	    "      {\n"
+	    "        sql = \"SELECT * FROM \\\"weld/+/+/+/+/+/telemetry/power/#\\\" WHERE payload.signal_type = 'current'\"\n"
+	    "        table = \"weld_current_point\"\n"
+	    "        parser = \"weld_telemetry\"\n"
+	    "      }\n"
+	    "    ]\n"
+	    "  }\n"
+	    "]\n");
+	fclose(fp);
+
+	conf *nmq_conf = get_test_conf(template);
+	NUTS_TRUE(nmq_conf != NULL);
+	conf_parse_ver2(nmq_conf);
+	NUTS_TRUE((nmq_conf->rule_eng.option & RULE_ENG_TAOS) != 0);
+	NUTS_TRUE(nmq_conf->rule_eng.rules != NULL);
+	NUTS_TRUE(cvector_size(nmq_conf->rule_eng.rules) == 1);
+	NUTS_TRUE(nmq_conf->rule_eng.rules[0].forword_type == RULE_FORWORD_TAOS);
+	NUTS_TRUE(
+	    nmq_conf->rule_eng.rules[0].taos->parser ==
+	    RULE_TAOS_PARSER_WELD_TELEMETRY);
+
+	conf_fini(nmq_conf);
+	unlink(template);
+#endif
+}
+
+void
 test_conf_parse_taos_credential_conflict_out_of_order(void)
 {
 #ifndef NNG_PLATFORM_WINDOWS
@@ -319,6 +409,8 @@ NUTS_TESTS = {
    {"conf parse taos multi target conflict", test_conf_parse_taos_multi_target_conflict},
    {"conf parse taos same db different table allowed", test_conf_parse_taos_same_db_different_table_allowed},
    {"conf parse taos four topics same db allowed", test_conf_parse_taos_four_topics_same_db_allowed},
+   {"conf parse taos parser field", test_conf_parse_taos_parser_field},
+   {"conf parse ver2 taos parser field", test_conf_parse_ver2_taos_parser_field},
    {"conf parse taos credential conflict out of order", test_conf_parse_taos_credential_conflict_out_of_order},
    {NULL, NULL}
 };

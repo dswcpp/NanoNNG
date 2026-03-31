@@ -389,7 +389,7 @@ conf_basic_parse_ver2(conf *config, cJSON *jso)
 		cJSON *jso_websocket      = hocon_get_obj("listeners.ws", jso);
 		conf_websocket *websocket = &(config->websocket);
 		if (NULL == jso_websocket) {
-			log_warn("Read websocket config failed!");
+			log_debug("listeners.ws not configured, websocket disabled");
 			websocket->enable = false;
 
 		} else {
@@ -1590,6 +1590,88 @@ conf_aws_bridge_parse_ver2(conf *config, cJSON *jso)
 #endif
 
 #if defined(SUPP_RULE_ENGINE)
+#if defined(SUPP_TAOS)
+static int
+conf_rule_taos_effective_port_ver2(const rule_taos *taos)
+{
+	return (taos != NULL && taos->port > 0) ? taos->port : 6041;
+}
+
+static const char *
+conf_rule_taos_effective_username_ver2(const rule_taos *taos)
+{
+	return (taos != NULL && taos->username != NULL) ? taos->username :
+	                                                  "root";
+}
+
+static const char *
+conf_rule_taos_effective_password_ver2(const rule_taos *taos)
+{
+	return (taos != NULL && taos->password != NULL) ? taos->password :
+	                                                  "taosdata";
+}
+
+static bool
+conf_rule_taos_has_multi_target_ver2(conf_rule *rule_conf)
+{
+	if (rule_conf == NULL || rule_conf->rules == NULL) {
+		return false;
+	}
+
+	const char *host = NULL;
+	const char *db = NULL;
+	const char *username = NULL;
+	const char *password = NULL;
+	int         port = 0;
+	bool        found = false;
+
+	for (size_t i = 0; i < cvector_size(rule_conf->rules); i++) {
+		rule *r = &rule_conf->rules[i];
+		if (r->forword_type != RULE_FORWORD_TAOS || r->taos == NULL ||
+		    r->enabled == false) {
+			continue;
+		}
+
+		rule_taos *taos = r->taos;
+		if (!found) {
+			host = taos->host;
+			db = taos->db;
+			username = conf_rule_taos_effective_username_ver2(taos);
+			password = conf_rule_taos_effective_password_ver2(taos);
+			port = conf_rule_taos_effective_port_ver2(taos);
+			found = true;
+			continue;
+		}
+
+		if (((host == NULL) != (taos->host == NULL)) ||
+		    ((db == NULL) != (taos->db == NULL)) ||
+		    port != conf_rule_taos_effective_port_ver2(taos) ||
+		    (host != NULL && strcmp(host, taos->host) != 0) ||
+		    (db != NULL && strcmp(db, taos->db) != 0) ||
+		    strcmp(username, conf_rule_taos_effective_username_ver2(taos)) != 0 ||
+		    strcmp(password, conf_rule_taos_effective_password_ver2(taos)) != 0) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+static void
+conf_rule_taos_disable_all_ver2(conf_rule *rule_conf)
+{
+	if (rule_conf == NULL || rule_conf->rules == NULL) {
+		return;
+	}
+
+	for (size_t i = 0; i < cvector_size(rule_conf->rules); i++) {
+		if (rule_conf->rules[i].forword_type == RULE_FORWORD_TAOS) {
+			rule_conf->rules[i].enabled = false;
+		}
+	}
+}
+#endif
+
 static void
 conf_rule_parse_ver2(conf *config, cJSON *jso)
 {
@@ -1862,6 +1944,106 @@ conf_rule_parse_ver2(conf *config, cJSON *jso)
 		}
 
     }
+#endif
+
+	cJSON *jso_rule_taos = hocon_get_obj("rules.taos", jso);
+	if (jso_rule_taos) {
+#ifndef SUPP_TAOS
+		log_error("If you want use taos rule, recompile nanomq with "
+		          "option `-DENABLE_TAOS=ON`");
+	}
+#else
+		cr->option |= RULE_ENG_TAOS;
+
+		cJSON *ele = NULL;
+		cJSON_ArrayForEach(ele, jso_rule_taos)
+		{
+			cJSON *jso_conn = cJSON_GetObjectItem(ele, "conn");
+			cJSON *jso_rules = cJSON_GetObjectItem(ele, "rules");
+			rule_taos sql = { 0 };
+
+			if (jso_conn) {
+				hocon_read_str(&sql, host, jso_conn);
+				hocon_read_num(&sql, port, jso_conn);
+				hocon_read_str(&sql, username, jso_conn);
+				hocon_read_str(&sql, password, jso_conn);
+				hocon_read_str_base(&sql, db, "database", jso_conn);
+			}
+
+			jso_rule = NULL;
+			cJSON_ArrayForEach(jso_rule, jso_rules)
+			{
+				cJSON *parser = cJSON_GetObjectItem(jso_rule, "parser");
+				rule       r = { 0 };
+				rule_taos *taos = NULL;
+
+				r.enabled = true;
+				hocon_read_str_base(&r, raw_sql, "sql", jso_rule);
+				if (r.raw_sql == NULL || !rule_sql_parse(cr, r.raw_sql)) {
+					if (r.raw_sql != NULL) {
+						nng_strfree(r.raw_sql);
+					}
+					continue;
+				}
+
+				taos = rule_taos_init();
+				if (taos == NULL) {
+					nng_strfree(r.raw_sql);
+					rule_free(&cr->rules[cvector_size(cr->rules) - 1]);
+					cvector_pop_back(cr->rules);
+					continue;
+				}
+
+				taos->host = sql.host != NULL ? nng_strdup(sql.host) : NULL;
+				taos->port = sql.port;
+				taos->username = sql.username != NULL ?
+				    nng_strdup(sql.username) :
+				    NULL;
+				taos->password = sql.password != NULL ?
+				    nng_strdup(sql.password) :
+				    NULL;
+				taos->db = sql.db != NULL ? nng_strdup(sql.db) : NULL;
+				hocon_read_str(taos, table, jso_rule);
+
+				if (cJSON_IsString(parser)) {
+					taos->parser = rule_taos_parser_from_string(
+					    cJSON_GetStringValue(parser));
+				}
+
+				if (!rule_taos_check(taos)) {
+					log_error("invalid taos rule config in hocon");
+					nng_strfree(r.raw_sql);
+					rule_taos_free(taos);
+					rule_free(&cr->rules[cvector_size(cr->rules) - 1]);
+					cvector_pop_back(cr->rules);
+					continue;
+				}
+
+				cr->rules[cvector_size(cr->rules) - 1].taos = taos;
+				cr->rules[cvector_size(cr->rules) - 1].forword_type =
+				    RULE_FORWORD_TAOS;
+				cr->rules[cvector_size(cr->rules) - 1].raw_sql =
+				    r.raw_sql;
+				cr->rules[cvector_size(cr->rules) - 1].enabled =
+				    r.enabled;
+				cr->rules[cvector_size(cr->rules) - 1].rule_id =
+				    rule_generate_rule_id();
+			}
+
+			nng_strfree(sql.host);
+			nng_strfree(sql.username);
+			nng_strfree(sql.password);
+			nng_strfree(sql.db);
+		}
+
+		if (cr->option & RULE_ENG_TAOS &&
+		    conf_rule_taos_has_multi_target_ver2(cr)) {
+			log_error(
+			    "hocon taos rules must share the same host/port/db/credentials");
+			conf_rule_taos_disable_all_ver2(cr);
+			cr->option &= ~RULE_ENG_TAOS;
+		}
+	}
 #endif
 
 	return;

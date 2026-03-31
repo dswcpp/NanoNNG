@@ -1001,6 +1001,7 @@ recv_error:
 	// error code cannot be 0. otherwise connection will sustain
 	nni_aio_finish_error(aio, rv);
 	log_trace("tlstran_pipe_recv_cb: recv error rv: %d\n", rv);
+	tlstran_pipe_close(p);
 	return;
 }
 

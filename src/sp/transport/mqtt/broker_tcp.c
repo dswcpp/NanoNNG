@@ -1022,6 +1022,7 @@ recv_error:
 	// error code cannot be 0. otherwise connection will sustain
 	nni_aio_finish_error(aio, rv);
 	log_warn("tcptran_pipe_recv_cb: recv_error rv: %d\n", rv);
+	tcptran_pipe_close(p);
 	return;
 }
 

@@ -36,6 +36,12 @@ typedef enum {
 	RULE_FORWORD_TAOS,
 } rule_forword_type;
 
+typedef enum {
+	RULE_TAOS_PARSER_NONE = 0,
+	RULE_TAOS_PARSER_WELD_TELEMETRY = 1,
+	RULE_TAOS_PARSER_INVALID = 255,
+} rule_taos_parser_type;
+
 typedef struct {
 	char        **psa;      // payload string array, for multi level json
 	char         *pas;      // payload field string or alias
@@ -97,6 +103,7 @@ typedef struct {
 	char *username;
 	char *password;
 	char *db;
+	rule_taos_parser_type parser;
 } rule_taos;
 
 typedef struct {
@@ -179,5 +186,7 @@ rule_timescaledb *rule_timescaledb_init(void);
 bool        rule_taos_check(rule_taos *taos);
 void        rule_taos_free(rule_taos *taos);
 rule_taos  *rule_taos_init(void);
+rule_taos_parser_type rule_taos_parser_from_string(const char *value);
+const char *rule_taos_parser_to_string(rule_taos_parser_type parser);
 
 #endif

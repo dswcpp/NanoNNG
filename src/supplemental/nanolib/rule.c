@@ -2,6 +2,7 @@
 #include "nng/supplemental/nanolib/cvector.h"
 #include "nng/nng.h"
 #include "core/nng_impl.h"
+#include <string.h>
 
 
 static char *rule_engine_key_arr[] = {
@@ -734,12 +735,42 @@ bool rule_taos_check(rule_taos *taos)
 {
 	if (taos) {
 		if (taos->host && taos->username && taos->password &&
-		    taos->table && taos->db) {
+		    taos->table && taos->db &&
+		    taos->parser != RULE_TAOS_PARSER_INVALID) {
 			return true;
 		}
 	}
 
 	return false;
+}
+
+rule_taos_parser_type
+rule_taos_parser_from_string(const char *value)
+{
+	if (value == NULL || value[0] == '\0') {
+		return RULE_TAOS_PARSER_NONE;
+	}
+	if (strcmp(value, "weld_telemetry") == 0) {
+		return RULE_TAOS_PARSER_WELD_TELEMETRY;
+	}
+	if (strcmp(value, "none") == 0) {
+		return RULE_TAOS_PARSER_NONE;
+	}
+	return RULE_TAOS_PARSER_INVALID;
+}
+
+const char *
+rule_taos_parser_to_string(rule_taos_parser_type parser)
+{
+	switch (parser) {
+	case RULE_TAOS_PARSER_NONE:
+		return "none";
+	case RULE_TAOS_PARSER_WELD_TELEMETRY:
+		return "weld_telemetry";
+	case RULE_TAOS_PARSER_INVALID:
+	default:
+		return "invalid";
+	}
 }
 
 rule_timescaledb *rule_timescaledb_init(void)
@@ -762,6 +793,7 @@ rule_taos *rule_taos_init(void)
 	taos->password = NULL;
 	taos->table = NULL;
 	taos->db = NULL;
+	taos->parser = RULE_TAOS_PARSER_NONE;
 	return taos;
 }
 
