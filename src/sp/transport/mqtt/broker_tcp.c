@@ -100,6 +100,10 @@ static inline void nmq_pipe_send_start_v4(
     tcptran_pipe *p, nni_msg *msg, nni_aio *aio);
 static inline void nmq_pipe_send_start_v5(
     tcptran_pipe *p, nni_msg *msg, nni_aio *aio);
+static const char *nmq_conn_clientid(conn_param *);
+static const char *nmq_conn_ip(conn_param *);
+static bool        nmq_peer_closed(int);
+static const char *nmq_disconnect_reason(uint8_t);
 
 static nni_reap_list tcptran_ep_reap_list = {
 	.rl_offset = offsetof(tcptran_ep, reap),
@@ -119,6 +123,60 @@ tcptran_init(void)
 static void
 tcptran_fini(void)
 {
+}
+
+static const char *
+nmq_conn_clientid(conn_param *cp)
+{
+	const char *client_id;
+
+	if (cp == NULL) {
+		return "(unknown)";
+	}
+	client_id = conn_param_get_clientid(cp);
+	return (client_id != NULL && client_id[0] != '\0') ? client_id
+	                                                   : "(unknown)";
+}
+
+static const char *
+nmq_conn_ip(conn_param *cp)
+{
+	const char *ip_addr;
+
+	if (cp == NULL) {
+		return "(unknown)";
+	}
+	ip_addr = conn_param_get_ip_addr_v4(cp);
+	return (ip_addr != NULL && ip_addr[0] != '\0') ? ip_addr : "(unknown)";
+}
+
+static bool
+nmq_peer_closed(int rv)
+{
+	return rv == NNG_ECONNRESET || rv == NNG_ECONNSHUT || rv == NNG_ECLOSED;
+}
+
+static const char *
+nmq_disconnect_reason(uint8_t rv)
+{
+	switch (rv) {
+	case NMQ_SERVER_SHUTTING_DOWN:
+		return "server_shutting_down";
+	case NMQ_SERVER_BUSY:
+		return "server_busy";
+	case NMQ_UNSEPECIFY_ERROR:
+		return "unspecified_error";
+	case PAYLOAD_FORMAT_INVALID:
+		return "payload_format_invalid";
+	case MALFORMED_PACKET:
+		return "malformed_packet";
+	case PROTOCOL_ERROR:
+		return "protocol_error";
+	case NMQ_RECEIVE_MAXIMUM_EXCEEDED:
+		return "receive_maximum_exceeded";
+	default:
+		return "unknown";
+	}
 }
 
 static void
@@ -335,7 +393,6 @@ tcptran_pipe_nego_cb(void *arg)
 	nni_mtx_lock(&ep->mtx);
 
 	if ((rv = nni_aio_result(aio)) != 0) {
-		log_warn("nego aio error: %s", nng_strerror(rv));
 		if (p->conn_buf != NULL) {
 			nng_free(p->conn_buf, p->wantrxhead);
 			p->conn_buf = NULL;
@@ -495,7 +552,15 @@ error:
 	nni_list_remove(&ep->negopipes, p);
 	nni_mtx_unlock(&ep->mtx);
 	tcptran_pipe_reap(p);
-	log_error("connect nego error rv:(%d)", rv);
+	if (nmq_peer_closed(rv)) {
+		log_warn(
+		    "CONNECT negotiation aborted by peer: rv=%d (%s) mqtt_reason=0x%02x",
+		    rv, nng_strerror(rv), (uint8_t) code);
+	} else {
+		log_error(
+		    "CONNECT negotiation failed: rv=%d (%s) mqtt_reason=0x%02x",
+		    rv, nng_strerror(rv), (uint8_t) code);
+	}
 	return;
 }
 
@@ -713,6 +778,7 @@ tcptran_pipe_recv_cb(void *arg)
 	tcptran_pipe *p     = arg;
 	nni_aio      *rxaio = p->rxaio;
 	bool          ack   = false;
+	int           raw_rv = 0;
 
 	log_trace("tcptran_pipe_recv_cb %p\n", p);
 	nni_mtx_lock(&p->mtx);
@@ -720,10 +786,9 @@ tcptran_pipe_recv_cb(void *arg)
 	aio = nni_list_first(&p->recvq);
 
 	if ((rv = nni_aio_result(rxaio)) != 0 ) {
-		log_warn("nni aio recv error!! %s\n", nng_strerror(rv));
+		raw_rv = rv;
 		nni_pipe_bump_error(p->npipe, rv);
-		if (rv == NNG_ECONNRESET || rv == NNG_ECONNSHUT ||
-		    rv == NNG_ECLOSED) {
+		if (nmq_peer_closed(rv)) {
 			// peer shutting down
 			rv = NMQ_SERVER_SHUTTING_DOWN;
 		} else if (rv == NNG_ENOMEM) {
@@ -734,6 +799,7 @@ tcptran_pipe_recv_cb(void *arg)
 		goto recv_error;
 	}
 	if (nni_atomic_get_bool(&p->closed)) {
+		rv = NMQ_SERVER_SHUTTING_DOWN;
 		goto recv_error;
 	}
 
@@ -1021,7 +1087,19 @@ recv_error:
 	nni_aio_set_msg(aio, NULL);
 	// error code cannot be 0. otherwise connection will sustain
 	nni_aio_finish_error(aio, rv);
-	log_warn("tcptran_pipe_recv_cb: recv_error rv: %d\n", rv);
+	if (raw_rv != 0) {
+		log_warn(
+		    "Client connection closed: client_id=%s ip=%s raw_rv=%d (%s) "
+		    "mapped_reason=0x%02x (%s)",
+		    nmq_conn_clientid(p->tcp_cparam), nmq_conn_ip(p->tcp_cparam),
+		    raw_rv, nng_strerror(raw_rv), rv, nmq_disconnect_reason(rv));
+	} else {
+		log_warn(
+		    "Client connection closed: client_id=%s ip=%s "
+		    "mapped_reason=0x%02x (%s)",
+		    nmq_conn_clientid(p->tcp_cparam), nmq_conn_ip(p->tcp_cparam),
+		    rv, nmq_disconnect_reason(rv));
+	}
 	tcptran_pipe_close(p);
 	return;
 }

@@ -1339,16 +1339,26 @@ nano_msg_notify(conn_param *cparam, uint8_t code, uint8_t retain, bool online)
 	nni_msg *   msg = NULL;
 	mqtt_string string, topic;
 	char        buff[512];
+	const char *client_id =
+	    (cparam->clientid.body != NULL && cparam->clientid.len > 0)
+	        ? (const char *) cparam->clientid.body
+	        : "(unknown)";
+	const char *ip_addr = cparam->ip_addr_v4[0] != '\0'
+	    ? cparam->ip_addr_v4
+	    : "(unknown)";
 
 	if (online) {
 		snprintf(buff, 256, CONNECT_MSG, cparam->username.body,
 		    nni_timestamp(), cparam->pro_name.body, cparam->keepalive_mqtt,
 		    code, cparam->pro_ver, cparam->clientid.body, cparam->clean_start, cparam->ip_addr_v4);
-		log_debug("%s online!", cparam->clientid.body);
+		log_debug("Client online: client_id=%s ip=%s reason_code=0x%02x",
+		    client_id, ip_addr, code);
 	} else {
 		snprintf(buff, 256, DISCONNECT_MSG, (char *) cparam->username.body,
 		    nni_timestamp(), code, (char *) cparam->clientid.body, cparam->ip_addr_v4);
-		log_warn("%s offline!", cparam->clientid.body);
+		log_warn(
+		    "Client offline: client_id=%s ip=%s reason_code=0x%02x",
+		    client_id, ip_addr, code);
 	}
 
     string.body = buff;

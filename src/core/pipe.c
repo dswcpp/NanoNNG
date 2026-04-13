@@ -23,6 +23,8 @@ static nni_id_map pipes =
 static nni_mtx pipes_lk = NNI_MTX_INITIALIZER;
 
 static void pipe_destroy(void *);
+static const char *pipe_conn_clientid(conn_param *);
+static const char *pipe_conn_ip(conn_param *);
 
 static nni_reap_list pipe_reap_list = {
 	.rl_offset = offsetof(nni_pipe, p_reap),
@@ -73,6 +75,24 @@ pipe_destroy(void *arg)
 	}
 	nni_cv_fini(&p->p_cv);
 	nni_free(p, p->p_size);
+}
+
+static const char *
+pipe_conn_clientid(conn_param *cp)
+{
+	if (cp == NULL || cp->clientid.body == NULL || cp->clientid.len == 0) {
+		return "(unknown)";
+	}
+	return (const char *) cp->clientid.body;
+}
+
+static const char *
+pipe_conn_ip(conn_param *cp)
+{
+	if (cp == NULL || cp->ip_addr_v4[0] == '\0') {
+		return "(unknown)";
+	}
+	return cp->ip_addr_v4;
 }
 
 int
@@ -474,14 +494,28 @@ nni_pipe_set_pid(nni_pipe *new_pipe, uint32_t id)
 	#endif
 	// we leave session restore job to protocol layer.
 	if ((p = nni_id_get(&pipes, id)) != NULL) {
+		conn_param *old_cp      = p->conn_param;
+		conn_param *new_cp      = new_pipe->conn_param;
+		const char *client_id   = pipe_conn_clientid(new_cp);
+		const char *old_ip      = pipe_conn_ip(old_cp);
+		const char *new_ip      = pipe_conn_ip(new_cp);
+		bool        old_cached  = nni_atomic_get_bool(&p->cache);
+
 		rv = nni_id_set(&pipes, id, new_pipe);
 		// Kick out duplicated Client ID
-		nni_mtx_unlock(&pipes_lk);
-		if (!nni_atomic_get_bool(&p->cache) || rv != 0) {
-			log_error("Client ID collision or set ID failed!");
+		if (!old_cached || rv != 0) {
+			log_warn(
+			    "Duplicate client connection detected: client_id=%s "
+			    "old_ip=%s new_ip=%s old_cached=%s id_set_rv=%d; "
+			    "closing the old connection",
+			    client_id, old_ip, new_ip, old_cached ? "true" : "false",
+			    rv);
+			nni_mtx_unlock(&pipes_lk);
 			// Must close old pipe first to make it like a normal disconnect
 			// so that new pipe can inherit.
 			nni_pipe_close(p);
+		} else {
+			nni_mtx_unlock(&pipes_lk);
 		}
 		return rv;
 	}
