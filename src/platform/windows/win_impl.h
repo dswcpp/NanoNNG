@@ -20,7 +20,6 @@
 #include <winsock2.h>
 
 #include <mswsock.h>
-#include <process.h>
 #include <ws2tcpip.h>
 
 #include "core/list.h"
@@ -51,7 +50,7 @@ struct nni_rwlock {
 
 #define NNI_RWLOCK_INITIALIZER \
 	{                      \
-		SRWLOCK_INIT   \
+		.rwl = SRWLOCK_INIT, .exclusive = FALSE \
 	}
 
 struct nni_plat_cv {

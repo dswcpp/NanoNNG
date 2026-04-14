@@ -284,6 +284,7 @@ elseif (CMAKE_SYSTEM_NAME MATCHES "Windows")
     add_definitions(-DNNG_PLATFORM_WINDOWS)
     add_definitions(-D_CRT_SECURE_NO_WARNINGS)
     add_definitions(-D_CRT_RAND_S)
+    add_definitions(-D_CRT_USE_WINAPI_FAMILY_DESKTOP_APP=1)
     set(NNG_PLATFORM_WINDOWS ON)
 
     # Target Windows Vista and later

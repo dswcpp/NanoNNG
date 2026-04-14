@@ -16,6 +16,7 @@
 #include "nng/supplemental/nanolib/hocon.h"
 #include "nng/supplemental/nanolib/nanolib.h"
 #include <ctype.h>
+#include <inttypes.h>
 
 static void conf_bridge_parse(conf *nanomq_conf, const char *path);
 static void conf_aws_bridge_parse(conf *nanomq_conf, const char *path);
@@ -144,7 +145,7 @@ conf_update_var(const char *fpath, const char *key, uint8_t type, void *var)
 		break;
 	case 4:
 		// uint64
-		snprintf(varstr, 50, "%lu", *(uint64_t *) var);
+		snprintf(varstr, 50, "%" PRIu64, *(uint64_t *) var);
 		break;
 	case 5:
 		// long
@@ -1738,7 +1739,7 @@ conf_auth_parse(conf_auth *auth, const char *path)
 	nng_mtx_alloc(&auth->mtx);
 
 	while (nano_getline(&line, &sz, fp) != -1) {
-		snprintf(name_key, 256, "auth.%ld.login", index);
+			snprintf(name_key, 256, "auth.%zu.login", index);
 		if (!get_name &&
 		    (value = get_conf_value(line, sz, name_key)) != NULL) {
 			name     = value;
@@ -1746,7 +1747,7 @@ conf_auth_parse(conf_auth *auth, const char *path)
 			goto check;
 		}
 
-		snprintf(pass_key, 256, "auth.%ld.password", index);
+			snprintf(pass_key, 256, "auth.%zu.password", index);
 		if (!get_pass &&
 		    (value = get_conf_value(line, sz, pass_key)) != NULL) {
 			pass     = value;
@@ -3175,9 +3176,9 @@ conf_bridge_node_parse_subs(
 
 	node->sub_count = 0;
 	while (nano_getline(&line, &sz, fp) != -1) {
-		snprintf(key, 128,
-		    "%s%s.subscription.%ld.remote_topic", prefix, name,
-		    sub_index);
+			snprintf(key, 128,
+			    "%s%s.subscription.%zu.remote_topic", prefix, name,
+			    sub_index);
 		if (!get_remote_topic &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			// a potential memleak here
@@ -3186,9 +3187,9 @@ conf_bridge_node_parse_subs(
 			goto check;
 		}
 
-		snprintf(key, 128,
-		    "%s%s.subscription.%ld.local_topic", prefix, name,
-		    sub_index);
+			snprintf(key, 128,
+			    "%s%s.subscription.%zu.local_topic", prefix, name,
+			    sub_index);
 		if (!get_local_topic &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			// a potential memleak here
@@ -3197,9 +3198,9 @@ conf_bridge_node_parse_subs(
 			goto check;
 		}
 
-		snprintf(key, 128,
-		    "%s%s.subscription.%ld.retain", prefix, name,
-		    sub_index);
+			snprintf(key, 128,
+			    "%s%s.subscription.%zu.retain", prefix, name,
+			    sub_index);
 		if (!get_retain &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			retain = (uint8_t) atoi(value);
@@ -3211,8 +3212,8 @@ conf_bridge_node_parse_subs(
 			goto check;
 		}
 
-		snprintf(key, 128, "%s%s.subscription.%ld.qos", prefix,
-		    name, sub_index);
+			snprintf(key, 128, "%s%s.subscription.%zu.qos", prefix,
+			    name, sub_index);
 		if (!get_qos &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			qos = (uint8_t) atoi(value);
@@ -3221,8 +3222,8 @@ conf_bridge_node_parse_subs(
 			goto check;
 		}
 
-		snprintf(key, 128, "%s%s.subscription.%ld.retain_as_published", prefix,
-		    name, sub_index);
+			snprintf(key, 128, "%s%s.subscription.%zu.retain_as_published", prefix,
+			    name, sub_index);
 		if (!get_rap &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			rap = (uint8_t) atoi(value);
@@ -3231,8 +3232,8 @@ conf_bridge_node_parse_subs(
 			goto check;
 		}
 
-		snprintf(key, 128, "%s%s.subscription.%ld.retain_handling", prefix,
-		    name, sub_index);
+			snprintf(key, 128, "%s%s.subscription.%zu.retain_handling", prefix,
+			    name, sub_index);
 		if (!get_rhandling &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			rhandling = (uint8_t) atoi(value);
@@ -3350,9 +3351,9 @@ conf_bridge_node_parse_forwards(
 
 	node->forwards_count = 0;
 	while (nano_getline(&line, &sz, fp) != -1) {
-		snprintf(key, 128,
-		    "%s%s.forwards.%ld.remote_topic", prefix, name,
-		    fwd_index);
+			snprintf(key, 128,
+			    "%s%s.forwards.%zu.remote_topic", prefix, name,
+			    fwd_index);
 		if (!get_remote_topic &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			remote_topic     = value;
@@ -3360,9 +3361,9 @@ conf_bridge_node_parse_forwards(
 			goto check;
 		}
 
-		snprintf(key, 128,
-		    "%s%s.forwards.%ld.local_topic", prefix, name,
-		    fwd_index);
+			snprintf(key, 128,
+			    "%s%s.forwards.%zu.local_topic", prefix, name,
+			    fwd_index);
 		if (!get_local_topic &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			local_topic     = value;
@@ -3370,9 +3371,9 @@ conf_bridge_node_parse_forwards(
 			goto check;
 		}
 
-		snprintf(key, 128,
-		    "%s%s.forwards.%ld.retain", prefix, name,
-		    fwd_index);
+			snprintf(key, 128,
+			    "%s%s.forwards.%zu.retain", prefix, name,
+			    fwd_index);
 		if (!get_retain &&
 		    (value = get_conf_value(line, sz, key)) != NULL) {
 			retain = (uint8_t) atoi(value);
@@ -4380,7 +4381,7 @@ get_size(const char *str, uint64_t *size)
 {
 	uint64_t num      = 0;
 	char     unit[10] = { 0 };
-	int      res      = sscanf(str, "%lu%s", &num, unit);
+	int      res      = sscanf(str, "%" SCNu64 "%9s", &num, unit);
 	if (res == 2) {
 		if (nni_strcasecmp(unit, "KB") == 0) {
 			num *= 1024;
@@ -4403,7 +4404,7 @@ get_time_ms(const char *str, uint64_t *msec)
 {
 	char     unit[3] = { 0 };
 	uint64_t ms   = 0;
-	if (2 == sscanf(str, "%lu%02s", &ms, unit)) {
+	if (2 == sscanf(str, "%" SCNu64 "%2s", &ms, unit)) {
 		if (0 == strncmp(unit, "ms", 2)) {
 			*msec = ms;
 			return 0;
@@ -4424,7 +4425,7 @@ get_time(const char *str, uint64_t *second)
 {
 	char     unit = 0;
 	uint64_t s    = 0;
-	if (2 == sscanf(str, "%lu%c", &s, &unit)) {
+	if (2 == sscanf(str, "%" SCNu64 "%c", &s, &unit)) {
 		switch (unit) {
 		case 's':
 			*second = s;

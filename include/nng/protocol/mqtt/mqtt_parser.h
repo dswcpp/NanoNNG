@@ -8,15 +8,10 @@
 #include "mqtt.h"
 #include "nng/supplemental/util/platform.h"
 #include "nng/nng.h"
+#include <inttypes.h>
 #include <stdlib.h>
 
-#ifdef _WIN32
-#define PRIu64 "I64u"
-#define PRIu64_FORMAT "%I64u"
-#else
-#include <inttypes.h>
 #define PRIu64_FORMAT "%" PRIu64
-#endif
 
 // Do not change to %lu! just suppress the warning of the compiler!
 #define DISCONNECT_MSG          \

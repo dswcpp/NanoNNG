@@ -14,6 +14,15 @@
 
 #ifdef NNG_PLATFORM_WINDOWS
 
+#include <process.h>
+
+// Some llvm-mingw/UCRT C builds still fail to surface these declarations
+// through process.h in this translation unit, so keep a local fallback.
+extern uintptr_t __cdecl _beginthreadex(
+    void *, unsigned, unsigned(__stdcall *)(void *), void *, unsigned,
+    unsigned *);
+extern int __cdecl _getpid(void);
+
 typedef HRESULT(WINAPI *pfnSetThreadDescription)(HANDLE, PCWSTR);
 static HMODULE hKernel32;
 
@@ -62,6 +71,7 @@ nni_plat_mtx_init(nni_plat_mtx *mtx)
 void
 nni_plat_mtx_fini(nni_plat_mtx *mtx)
 {
+	NNI_ARG_UNUSED(mtx);
 }
 
 void

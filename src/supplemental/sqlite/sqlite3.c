@@ -31882,6 +31882,12 @@ SQLITE_PRIVATE int sqlite3ThreadJoin(SQLiteThread *p, void **ppOut){
 #define SQLITE_THREADS_IMPLEMENTED 1  /* Prevent the single-thread code below */
 #include <process.h>
 
+/* llvm-mingw/UCRT builds can still miss these declarations in C mode. */
+extern uintptr_t __cdecl _beginthreadex(
+  void *, unsigned, unsigned(__stdcall *)(void *), void *, unsigned,
+  unsigned *);
+extern void __cdecl _endthreadex(unsigned);
+
 /* A running thread */
 struct SQLiteThread {
   void *tid;               /* The thread handle */

@@ -9,6 +9,7 @@
 //
 
 #include <stdio.h>
+#include <limits.h>
 #include <string.h>
 
 #include "core/nng_impl.h"
@@ -467,7 +468,9 @@ nng_stat_find_pipe(nng_stat *stat, uint64_t pipeid)
 	if (stat == NULL || stat->s_info->si_type != NNG_STAT_SCOPE) {
 		return (NULL);
 	}
-	if ((stat->s_val.sv_id == pipeid) && strncmp(stat->s_info->si_name, "pipe", 4) == 0) {
+	if ((pipeid <= INT_MAX) && (stat->s_val.sv_id >= 0) &&
+	    ((uint64_t) stat->s_val.sv_id == pipeid) &&
+	    strncmp(stat->s_info->si_name, "pipe", 4) == 0) {
 		return (stat);
 	}
 	NNI_LIST_FOREACH (&stat->s_children, child) {
